@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<!--
+  高配当株 分析アプリ
+  ファイルの分け方（直したいところのファイルを開きます）
+    index.html          … 画面の部品（ボタン・入力欄・見出しなど）
+    css/style.css       … 見た目（色・文字・並び方）
+    js/data/items.js    … 8つの項目と青・赤の判定基準、お試しデータ、税率
+    js/data/companies.js… 「会社を選ぶ」の会社一覧（1行1社）
+    js/util.js          … どこでも使う道具と、Claudeに調べてもらう窓口
+    js/prompts.js       … Claudeへの指示文（調べ方・答えの形）
+    js/analyze.js       … 「銘柄を分析」：グラフ・判定・表・貼り付け・保存・数値集め
+    js/profile.js       … 会社の概要
+    js/picker.js        … 会社を選ぶ（あいうえお・業種・検索）
+    js/reco.js          … おすすめを出す
+    js/holdings.js      … 「わたしの配当」：保有株とシミュレーション
+    js/backup.js        … 控え：ファイルへの書き出し・読み込み
+    js/main.js          … 起動・画面の切りかえ
+-->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>高配当株 分析アプリ</title>
+<meta name="claude:search" content="銘柄コードごとに、売上・営業利益率・EPS・営業CF・一株配当・配当性向・自己資本比率・現金等の8項目を年ごとの棒グラフで並べ、基準に合う年を青、合わない年を赤で示す分析ツール。数値は表に入力するか、表計算ソフトからの貼り付け、またはClaudeのウェブ検索で埋める。会社はあいうえお順・業種別・検索で選べ、配当利回りの高い会社から基準に合うものをClaudeに挙げてもらうボタンもある。保有株を入れると、年間・四半期・受け取り月ごとの配当の目安と、増配や買い増しを入れた将来の見込みも計算できる。高配当株のチェックシートや配当管理アプリに近い。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+<h1>高配当株 分析アプリ</h1>
+<nav class="tabs" aria-label="画面"><a href="#analyze" id="tabA">銘柄を分析</a><a href="#dividends" id="tabB">わたしの配当</a></nav>
+</header>
+<main>
+<div id="viewA" class="split">
+<aside class="side">
+ <section class="panel pick">
+  <h2>会社を選ぶ</h2>
+  <label for="q">会社名・よみ・コードで探す</label>
+  <input id="q" type="search" autocomplete="off" placeholder="例：みつびし、商事、8058">
+  <details id="pickBox">
+   <summary>一覧から選ぶ</summary>
+   <label for="ind">業種</label><select id="ind"><option value="">すべての業種</option></select>
+   <div class="kana" id="kana" role="group" aria-label="頭文字で絞る"></div>
+   <div class="clist" id="clist"></div>
+   <p class="note">一覧は主な約110社です。ほかの会社は、下の銘柄コードで調べられます。</p>
+  </details>
+  <div class="codebar">
+   <div><label for="code">銘柄コード</label><input id="code" inputmode="text" maxlength="4" autocomplete="off" placeholder="8005"></div>
+   <div><label for="name">会社名（メモ）</label><input id="name" autocomplete="off" placeholder="スクロール"></div>
+  </div>
+  <button class="main wide" id="ask" hidden>Claudeに調べてもらう</button>
+  <div id="savedWrap" hidden><h3>保存した銘柄</h3><div class="saved" id="saved"></div></div>
+  <button type="button" class="wide" id="toReco">おすすめ銘柄を見る</button>
+ </section>
+</aside>
+
+<div class="content">
+<section class="panel report" id="report">
+ <div class="rhead">
+  <h2 id="repTitle"></h2>
+  <div class="row"><button class="main" id="save">この銘柄を保存</button><button id="toHold">保有株に加える</button></div>
+ </div>
+ <div class="links" id="links"></div>
+ <p class="msg" id="msg" role="status"></p>
+ <p class="msg alert" id="fresh" hidden></p>
+ <div class="summary" id="summary"></div>
+ <ul class="src" id="src"></ul>
+ <p class="note" id="sampleNote"></p>
+</section>
+
+<section class="prof panel" id="prof"></section>
+<div id="charts"></div>
+
+<section class="panel">
+<details id="dataBox" open>
+<summary>数値の表（ここを直すとグラフが変わります）</summary>
+<p class="note">金額は百万円、％の項目は数字だけ入れます。赤字などで値がない年は空欄のままにします。</p>
+<div class="row"><button id="addY">年を1つ足す</button><button id="delY">最初の年を消す</button><button id="clear">表を空にする</button></div>
+<div class="scroll"><table id="tbl"></table></div>
+</details>
+<details>
+<summary>表計算ソフトから貼り付ける</summary>
+<p class="note">1行目に年（2017 2018 …）、2行目から項目ごとの数字を並べた表をそのまま貼り付けます。各行の先頭に「売上」「営業利益率」「EPS」「営業CF」「一株配当」「配当性向」「自己資本比率」「現金等」と項目名があれば、その名前で読み取ります。名前がなければ、この順番で読み取ります。</p>
+<textarea id="paste" placeholder="年	2017	2018	2019&#10;売上	58864	62207	71153&#10;…"></textarea>
+<div class="row"><button class="main" id="doPaste">読み取る</button></div>
+</details>
+</section>
+
+<section class="panel reco" id="recoBox">
+<h2>おすすめ銘柄を出す</h2>
+<p class="note">配当利回り3.5％以上の会社から、8つの基準に多く合っているものを、その時点のウェブ検索で3〜5社出します。買うかどうかを決めるものではありません。</p>
+<div class="row"><button class="main" id="recoBtn" disabled>おすすめを出す</button></div>
+<p class="msg" id="recoMsg" role="status"></p>
+<div class="rlist" id="recoList"></div>
+</section>
+</div>
+</div>
+
+<div id="viewB" hidden>
+<div class="vhead"><p class="sub">買った株を入れると、配当の目安と、これから先の見込みがわかります。</p><button type="button" class="main" id="hGo">株を追加する</button></div>
+<div class="big" id="kpi"></div>
+<div class="dgrid">
+
+<section class="panel"><h2>受け取り月ごとの配当（1年分の目安）</h2>
+<div class="mbar" id="mbar"></div>
+<div class="qrow" id="qrow"></div>
+<p class="note">受け取り月は、権利確定月のおよそ3か月後として計算しています。実際の支払日は会社ごとにちがいます。</p>
+</section>
+
+<section class="panel"><h2>業種ごとの配当の割合</h2>
+<ul class="ind" id="indList"></ul>
+<p class="note">1年間の配当（税引き後）で計算しています。会社一覧にない会社は「一覧にない会社」にまとめています。</p>
+</section>
+
+<section class="panel full"><h2>保有している株</h2>
+<div class="scroll"><table class="htable" id="htable"></table></div>
+<p class="note" id="hstore"></p>
+</section>
+
+<section class="panel" id="hformBox"><h2 id="hformTitle">株を追加する</h2>
+<form id="hform" class="hform" autocomplete="off">
+ <div><label for="hCode">銘柄コード</label><input id="hCode" list="coList" maxlength="4" placeholder="8058" required></div>
+ <div><label for="hName">会社名</label><input id="hName" list="coNames" placeholder="三菱商事"></div>
+ <div><label for="hShares">株数</label><input id="hShares" type="number" inputmode="numeric" min="1" step="1" placeholder="100" required></div>
+ <div><label for="hCost">買ったときの1株の値段（円）</label><input id="hCost" type="number" inputmode="decimal" min="0" step="any" placeholder="3000"></div>
+ <div><label for="hPrice">いまの株価（円・任意）</label><input id="hPrice" type="number" inputmode="decimal" min="0" step="any"></div>
+ <div><label for="hDate">買った日</label><input id="hDate" type="date"></div>
+ <div><label for="hDps">1株の年間配当（円・予想）</label><input id="hDps" type="number" inputmode="decimal" min="0" step="any" placeholder="100" required></div>
+ <div><label class="chk"><input id="hNisa" type="checkbox"> NISAで持っている（税金なし）</label></div>
+</form>
+<p class="note" style="margin-top:10px">権利確定月（配当をもらえる権利が決まる月）</p>
+<div class="months" id="hMonths"></div>
+<div class="row"><button class="main" type="submit" form="hform" id="hSubmit">追加する</button><button type="button" id="hLook" hidden>配当と確定月を調べる</button><button type="button" id="hCancel" hidden>編集をやめる</button></div>
+<p class="msg" id="hMsg" role="status"></p>
+</section>
+
+<section class="panel"><h2>これから先の見込み</h2>
+<div class="hform">
+ <div><label for="sYears">持ち続ける年数：<span id="sYearsV"></span>年</label><input id="sYears" type="range" min="1" max="30" value="10"></div>
+ <div><label for="sGrow">毎年の増配率：<span id="sGrowV"></span>％</label><input id="sGrow" type="range" min="0" max="10" step="0.5" value="3"></div>
+ <div><label class="chk"><input id="sRe" type="checkbox"> もらった配当で同じ株を買い増す</label></div>
+</div>
+<div class="big" id="skpi"></div>
+<div class="ybar" id="ybar"></div>
+<div class="yax" id="yax"></div>
+<p class="note">増配率と株価が毎年同じと仮定した、かんたんな計算です。買い増しは税引き後の配当を、いまの株価（なければ買った値段）で買う計算です。実際の配当は減ることも、なくなることもあります。</p>
+</section>
+</div>
+</div>
+
+<datalist id="coList"></datalist><datalist id="coNames"></datalist>
+<details id="backupBox" class="panel">
+<summary>控え（バックアップ）</summary>
+<p class="note">保存した銘柄と保有株を、1つのファイルに書き出しておけます。端末を変えたときや、消えてしまったときに読み込みます。読み込みは足すだけで、いま入っているものは変わりません。ファイルには保有株の情報が入るので、取り扱いに気をつけてください。</p>
+<div class="row"><button type="button" class="main" id="bkSave">ファイルに書き出す</button><button type="button" id="bkLoad">ファイルから読み込む</button><input type="file" id="bkFile" accept=".json,application/json" hidden></div>
+<p class="msg" id="bkMsg" role="status"></p>
+</details>
+
+<footer>
+<p>このアプリは数字を見やすく並べるための道具で、特定の銘柄の売買をすすめるものではありません。表示される数値や判定が正しいとは限らないため、投資の判断はご自身の責任で、会社の決算資料などで確かめてから行ってください。</p>
+</footer>
+</main>
+
+<script src="js/data/items.js"></script>
+<script src="js/data/companies.js"></script>
+<script src="js/util.js"></script>
+<script src="js/prompts.js"></script>
+<script src="js/analyze.js"></script>
+<script src="js/profile.js"></script>
+<script src="js/picker.js"></script>
+<script src="js/reco.js"></script>
+<script src="js/holdings.js"></script>
+<script src="js/backup.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
