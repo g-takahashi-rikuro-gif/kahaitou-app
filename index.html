@@ -24,7 +24,210 @@
 <meta name="claude:search" content="銘柄コードごとに、売上・営業利益率・EPS・営業CF・一株配当・配当性向・自己資本比率・現金等の8項目を年ごとの棒グラフで並べ、基準に合う年を青、合わない年を赤で示す分析ツール。数値は表に入力するか、表計算ソフトからの貼り付け、またはClaudeのウェブ検索で埋める。会社はあいうえお順・業種別・検索で選べ、配当利回りの高い会社から基準に合うものをClaudeに挙げてもらうボタンもある。保有株を入れると、年間・四半期・受け取り月ごとの配当の目安と、増配や買い増しを入れた将来の見込みも計算できる。高配当株のチェックシートや配当管理アプリに近い。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css">
+<style>
+/* 高配当株 分析アプリ：見た目（色・文字・レイアウト）
+   色を変えたいときは、いちばん上の :root の --brand（緑）--good（青）--bad（赤）などを変えます。
+   並び：スマホは1列、横幅1000px以上は「左に会社選び・右に結果」の2列 */
+:root{color-scheme:light dark;
+ --bg:light-dark(#f2f5f4,#0f1513);--surface:light-dark(#fff,#18201e);--soft:light-dark(#e9efed,#222c29);
+ --ink:light-dark(#14201d,#e8efec);--mute:light-dark(#54645f,#9fb0aa);--line:light-dark(#d9e2df,#2d3936);
+ --brand:light-dark(#0f5c4f,#62d1b6);--on-brand:light-dark(#fff,#06231d);--gold:#f4be3f;
+ --good:light-dark(#2563c9,#6ea2ff);--bad:light-dark(#cc4033,#ff7a6e);--na:light-dark(#a3adaa,#66736f);
+ --num:"Hanken Grotesk","Noto Sans JP",system-ui,sans-serif;--body:"Noto Sans JP","Hanken Grotesk",system-ui,sans-serif;
+ --radius:14px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* ---- 全体 ---- */
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 var(--body);overflow-x:clip}
+main{max-width:1320px;margin:0 auto;padding:16px 16px 40px}
+h1,h2,h3{text-wrap:balance;line-height:1.35}
+h2{font-size:18px;margin:0 0 10px}
+h3{font-size:15px;margin:14px 0 6px}
+a{color:var(--good)}
+.scroll{overflow-x:auto}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin:0 0 16px}
+.note{font-size:13px;color:var(--mute);margin:8px 0}
+.msg{font-size:14px;margin:8px 0}
+.msg:empty{display:none}
+.alert{background:color-mix(in srgb,var(--gold) 22%,transparent);border-radius:8px;padding:8px 12px}
+.sub{color:var(--mute);margin:0;font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.src{font-size:13px;margin:6px 0 0;padding-left:1.2em}
+/* ---- 上の帯と画面の切りかえ ---- */
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px max(16px,calc((100% - 1288px)/2));background:var(--surface);border-bottom:1px solid var(--line)}
+.top h1{font-size:19px;margin:0;display:flex;align-items:center;gap:10px}
+.top h1::before{content:"";width:12px;height:26px;border-radius:3px;background:linear-gradient(var(--gold) 50%,var(--brand) 50%)}
+.tabs{display:flex;gap:4px;background:var(--soft);padding:4px;border-radius:999px}
+.tabs a{display:flex;align-items:center;justify-content:center;padding:0 20px;min-height:40px;border-radius:999px;text-decoration:none;color:var(--mute);font-weight:700;font-size:14px}
+.tabs a[aria-current=page]{background:var(--brand);color:var(--on-brand)}
+/* ---- ボタン・入力欄 ---- */
+label{font-size:13px;color:var(--mute);display:block;margin:0 0 3px}
+input,textarea,select{font-family:inherit;font-size:16px;line-height:1.3;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:11px 12px;max-width:100%}
+input:hover,select:hover,textarea:hover{border-color:var(--na)}
+button{font-family:inherit;font-size:14px;font-weight:700;line-height:1.2;min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+button:hover:not([disabled]){border-color:var(--brand)}
+button:active:not([disabled]){transform:translateY(1px)}
+button.main{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}
+button.main:hover:not([disabled]){filter:brightness(1.1)}
+button.wide{width:100%;margin-top:10px}
+button[disabled]{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--good);outline-offset:2px}
+summary{cursor:pointer;font-weight:700;font-size:14px;min-height:44px;display:flex;align-items:center;gap:8px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"＋";margin-left:auto;color:var(--mute)}
+details[open]>summary::after{content:"−"}
+textarea{width:100%;min-height:150px;font-size:14px}
+/* ---- 2列の並び（ラップトップ） ---- */
+.side .panel input[type=search],.side select{width:100%}
+.codebar{display:grid;grid-template-columns:7em 1fr;gap:8px;border-top:1px solid var(--line);padding-top:12px;margin-top:4px}
+.codebar input{width:100%}
+#code{font-family:var(--num);font-weight:700;letter-spacing:.06em}
+@media(min-width:1000px){
+ .split:not([hidden]){display:grid;grid-template-columns:320px minmax(0,1fr);gap:16px;align-items:start}
+ .side{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto;border-radius:var(--radius)}
+ .side .panel{margin:0}
+}
+/* ---- 会社を選ぶ ---- */
+.kana{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:4px;margin:10px 0}
+.kana button{padding:0;font-weight:500}
+.kana button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.clist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:4px;max-height:290px;overflow-y:auto;padding:2px}
+.clist button{text-align:left;font-weight:500;line-height:1.35;padding:6px 12px;border-color:transparent;background:var(--soft)}
+.clist small{display:block;color:var(--mute);font-size:11px;font-weight:400}
+.saved{display:flex;flex-wrap:wrap;gap:6px}
+.saved span{display:inline-flex}
+.saved button{font-size:13px}
+.saved [data-open]{border-radius:10px 0 0 10px}
+.saved [data-rm]{border-radius:0 10px 10px 0;border-left:0;padding:0 10px;color:var(--mute);font-weight:400}
+/* ---- 結果の見出しと通信簿 ---- */
+.report,#recoBox,.card{scroll-margin-top:12px}
+.rhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+.rhead h2{font-size:clamp(22px,3vw,30px);margin:0}
+.rhead h2 small{font-family:var(--num);font-size:14px;color:var(--mute);font-weight:500;margin-left:4px}
+.links{display:flex;gap:16px;flex-wrap:wrap;font-size:13px}
+.score{margin:12px 0 8px;font-weight:700;font-size:14px}
+.score b{font-family:var(--num);font-size:34px;color:var(--good);line-height:1}
+.board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media(min-width:700px){.board{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.board button{display:flex;flex-direction:column;align-items:flex-start;gap:4px;background:var(--soft);border-color:transparent;padding:10px 12px;font-weight:500;font-size:13px;text-align:left}
+.board b{font-family:var(--num);font-size:20px}
+.dots{display:flex;gap:2px;width:100%}
+.dots i{flex:1;height:10px;border-radius:2px;background:var(--line);max-width:14px}
+.g{background:var(--good)}.r{background:var(--bad)}.n{background:var(--na)}
+.dots i.g{background:var(--good)}.dots i.r{background:var(--bad)}.dots i.n{background:var(--na)}
+/* ---- グラフ ---- */
+.grp{margin:0 0 20px}
+.grp>h2{font-size:15px;color:var(--brand);margin:0 0 8px 4px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+.card h3{margin:0;font-size:16px}
+.card .q{font-size:12px;color:var(--mute);margin:2px 0 10px}
+.chart{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px;height:172px;font-family:var(--num);font-variant-numeric:tabular-nums}
+.col{display:grid;grid-template-rows:auto var(--p) var(--n) auto;text-align:center;font-size:11px}
+.col .v{align-self:end;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pos{display:flex;align-items:end;border-bottom:1px solid var(--na)}
+.neg{display:flex;align-items:start}
+.pos i,.neg i{display:block;width:100%;border-radius:4px 4px 0 0}
+.neg i{border-radius:0 0 4px 4px}
+.col .y{color:var(--mute);padding-top:2px}
+.chart.tall{height:auto}
+.tall .col .v{writing-mode:vertical-rl;text-orientation:sideways;transform:rotate(180deg);justify-self:center;height:calc(var(--len) * .65em + 6px);text-align:left;text-overflow:clip;overflow:visible}
+.tag{display:inline-block;font-family:var(--num);font-size:12px;padding:0 8px;border-radius:999px;color:light-dark(#fff,#101614);margin-left:8px;vertical-align:2px}
+.empty{color:var(--mute);font-size:14px;padding:24px 0;text-align:center}
+/* ---- 数値の表 ---- */
+details+details{border-top:1px solid var(--line)}
+table{border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{border:1px solid var(--line);padding:0}
+th{font-weight:500;text-align:left;padding:6px 8px;background:var(--soft);white-space:nowrap}
+td input{border:0;border-radius:0;width:6.5em;padding:9px 6px;text-align:right;font-size:15px}
+thead input{font-weight:700;text-align:center}
+.name{position:sticky;inset-inline-start:0;z-index:1}
+/* ---- おすすめ・会社の概要 ---- */
+.rlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:10px}
+.rc{background:var(--soft);border-radius:12px;padding:14px}
+.rc h3{margin:0;font-size:16px}
+.rc .fig{display:flex;flex-wrap:wrap;gap:4px 14px;margin:6px 0;font-size:13px}
+.rc .fig b{font-family:var(--num);font-size:18px}
+.rc ul{margin:4px 0;padding-left:1.2em;font-size:14px}
+.rc details{margin:6px 0;font-size:14px;border:0}
+.rc dl{margin:4px 0}.rc dt{font-weight:700;margin-top:6px}.rc dd{margin:0 0 0 1em}
+.prof h2{margin:0 0 6px}
+.prof p{margin:4px 0;max-width:65ch}
+.prof ul{margin:2px 0;padding-left:1.2em}
+/* ---- わたしの配当 ---- */
+.vhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:0 0 12px}
+.big{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 16px}
+.big div{background:var(--surface);border:1px solid var(--line);padding:12px 14px;border-radius:var(--radius);font-size:12px;color:var(--mute)}
+.big b{display:block;font-family:var(--num);font-size:clamp(20px,5vw,28px);line-height:1.3;color:var(--ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.big .hl{grid-column:1/-1;background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.big .hl b{color:var(--on-brand);font-size:clamp(32px,8vw,44px)}
+@media(min-width:1100px){#kpi{grid-template-columns:1.6fr repeat(4,minmax(0,1fr))}#kpi .hl{grid-column:auto}}
+#skpi{margin:14px 0 0}
+#skpi div{background:var(--soft);border:0}
+#skpi .hl{background:var(--brand)}
+#skpi:empty{display:none}
+#skpi .hl b{font-size:clamp(28px,4vw,36px)}
+@media(min-width:1000px){
+ .dgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+ .dgrid .panel{margin:0}.dgrid .full{grid-column:1/-1}
+ .dgrid{margin-bottom:16px}
+}
+.mbar{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px;height:160px;align-items:end;font-family:var(--num)}
+.mbar div{display:flex;flex-direction:column;justify-content:end;height:100%;text-align:center;font-size:10px;white-space:nowrap}
+.mbar i{display:block;background:var(--brand);border-radius:4px 4px 0 0;min-height:2px}
+.mbar span{color:var(--mute)}
+.qrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0;font-size:12px}
+@media(min-width:600px){.qrow{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.qrow div{background:var(--soft);border-radius:10px;padding:8px;text-align:center}
+.qrow b{display:block;font-family:var(--num);font-size:17px}
+.ind{list-style:none;margin:0;padding:0}
+.ind li{display:grid;grid-template-columns:1fr auto;gap:2px 12px;margin:0 0 12px;font-size:14px}
+.ind i{display:block;grid-column:1/-1;height:10px;background:var(--brand);border-radius:99px;min-width:4px}
+.ind li.empty{display:block}
+.htable{width:100%}
+.htable th,.htable td{border-width:0 0 1px;padding:8px;text-align:right;white-space:nowrap}
+.htable th:first-child,.htable td:first-child{text-align:left}
+.htable button{min-height:36px;font-size:13px;padding:0 12px}
+.htable small{color:var(--mute)}
+@media(max-width:999px){
+ .htable,.htable tbody,.htable tr,.htable td{display:block;width:100%}
+ .htable thead{display:none}
+ .htable tr{background:var(--soft);border-radius:12px;padding:10px 12px;margin:0 0 8px}
+ .htable td{border:0;padding:2px 0;white-space:normal}
+ .htable td[data-label]{display:flex;justify-content:space-between;gap:12px}
+ .htable td[data-label]::before{content:attr(data-label);color:var(--mute);font-size:13px}
+ .htable td:first-child{font-weight:700;font-size:16px;margin-bottom:4px}
+ .htable td:last-child{text-align:right;margin-top:6px}
+}
+.hform{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:12px 10px;align-items:end}
+.hform input:not([type=checkbox]),.hform select{width:100%}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink);min-height:44px;margin:0}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--brand);margin:0;flex:none}
+.months{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;margin:4px 0 12px}
+.months label{position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;margin:0;border:1px solid var(--line);border-radius:10px;font-size:14px;color:var(--ink);cursor:pointer}
+.months input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}
+.months label:has(input:checked){background:var(--brand);border-color:var(--brand);color:var(--on-brand);font-weight:700}
+.months label:has(input:focus-visible){outline:3px solid var(--good);outline-offset:2px}
+input[type=range]{width:100%;padding:0;border:0;min-height:32px;accent-color:var(--brand)}
+.ybar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;height:150px;align-items:end;margin-top:12px}
+.ybar i{display:block;background:var(--brand);border-radius:4px 4px 0 0}
+.yax{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:4px}
+/* ---- いちばん下 ---- */
+footer{font-size:12px;color:var(--mute);padding:8px 4px}
+/* ---- スマホ：画面の切りかえは下に固定 ---- */
+@media(max-width:699px){
+ .tabs{position:fixed;z-index:10;left:12px;right:12px;bottom:max(10px,env(safe-area-inset-bottom));background:var(--surface);border:1px solid var(--line);box-shadow:0 4px 20px #0003}
+ .tabs a{flex:1;min-height:48px}
+ body{padding-bottom:84px}
+ main{padding:12px 12px 24px}
+ .panel{padding:14px}
+ .rhead .row{width:100%}.rhead .row button{flex:1}
+ table{font-size:13px}
+ .chart{height:auto}
+}
+@media(prefers-reduced-motion:no-preference){.pos i,.neg i{transition:height .25s}button{transition:border-color .15s,transform .1s}}
+</style>
 </head>
 <body>
 <header class="top">
@@ -162,16 +365,1008 @@
 </footer>
 </main>
 
-<script src="js/data/items.js"></script>
-<script src="js/data/companies.js"></script>
-<script src="js/util.js"></script>
-<script src="js/prompts.js"></script>
-<script src="js/analyze.js"></script>
-<script src="js/profile.js"></script>
-<script src="js/picker.js"></script>
-<script src="js/reco.js"></script>
-<script src="js/holdings.js"></script>
-<script src="js/backup.js"></script>
-<script src="js/main.js"></script>
+<script>
+// 8つの分析項目と、青・赤の判定ルール
+// k: データの名前（変えない） g: グループ t: 表示名 d: 説明 q: 判定の説明
+// kw: 貼り付けのときに項目名として読み取ることば
+// rule: 判定のしかた（judge() を参照）
+//   up     … 前年より増えたら青、減ったら赤
+//   opm    … 10%以上で青、マイナスで赤
+//   plus   … 0以上（黒字）で青、マイナス（赤字）で赤
+//   payout … 30〜50%で青、それ以外は赤（赤字の年も赤）
+//   eq     … 40%以上で青
+// 基準の数字を変えたいときは、RULES の数字を変えます。
+const RULES = {
+  opmGood: 10,                 // 営業利益率：この％以上で青
+  payoutMin: 30, payoutMax: 50, // 配当性向：この範囲で青
+  equityGood: 40,              // 自己資本比率：この％以上で青
+};
+
+const ITEMS = [
+  {k:'sales',  g:'業績', t:'売上・収益',   d:'売上がないと利益もない（百万円）',       q:'右肩上がりか？ 前年より増：青／減：赤', kw:['売上','収益'], rule:'up', u:''},
+  {k:'opm',    g:'業績', t:'営業利益率',   d:'売上に対する営業利益の割合',             q:'10％以上か？ 10％以上：青／マイナス：赤', kw:['営業利益率'], rule:'opm', u:'%'},
+  {k:'eps',    g:'業績', t:'EPS',          d:'1株あたりの純利益（円）',               q:'右肩上がりか？ 前年より増：青／減：赤', kw:['EPS','一株利益','1株利益','１株利益'], rule:'up', u:''},
+  {k:'ocf',    g:'業績', t:'営業CF',       d:'本業で残せた現金の量（百万円）',         q:'黒字か？ 黒字：青／赤字：赤', kw:['営業CF','営業キャッシュ'], rule:'plus', u:''},
+  {k:'dps',    g:'配当', t:'一株配当',     d:'1株に対する配当金（円）',               q:'右肩上がりか？ 前年より増：青／減：赤', kw:['一株配当','1株配当','１株配当','配当金'], rule:'up', u:''},
+  {k:'payout', g:'配当', t:'配当性向',     d:'利益に対する還元率',                     q:'30〜50％か？ 30〜50％：青／それ以外：赤', kw:['配当性向'], rule:'payout', u:'%'},
+  {k:'equity', g:'財務', t:'自己資本比率', d:'総資産のうち返済の必要ないお金の割合',   q:'40％以上か？ 40％以上：青', kw:['自己資本比率','株主資本比率'], rule:'eq', u:'%'},
+  {k:'cash',   g:'財務', t:'現金等',       d:'手元の現金や預金など（百万円）',         q:'長期的に増えているか？ 前年より増：青／減：赤', kw:['現金'], rule:'up', u:''},
+];
+const GROUPS = ['業績','配当','財務'];
+
+// 最初に表示するお試しデータ（スクロール 8005、IR BANK で 2026年12月に確認）
+const SAMPLE = {
+  code:'8005', name:'スクロール', sample:true,
+  years:[2019,2020,2021,2022,2023,2024,2025,2026],
+  data:{
+    sales:  [71153,72634,85195,81391,81018,79826,84030,88548],
+    opm:    [2.39,2.95,8.67,8.60,7.56,6.66,7.20,6.47],
+    eps:    [18.46,20.44,149.63,160.19,119.38,105.03,124.14,80.68],
+    ocf:    [467,1573,3956,3711,5853,3434,6124,6939],
+    dps:    [10,10,60,64.5,48,42,51.5,59],
+    payout: [54.7,49.1,40.1,40.3,40.2,40.0,41.5,73.1],
+    equity: [49.9,49.6,53.4,60.4,60.1,62.7,65.1,63.9],
+    cash:   [5473,4828,8084,7142,10267,7396,5625,10721],
+  },
+  sources:[{url:'https://irbank.net/E03054/results', title:'IR BANK スクロール 決算まとめ'}],
+};
+
+// 配当の税金（NISA以外）
+const TAX = 0.20315;
+</script>
+<script>
+// 「会社を選ぶ」に出る会社の一覧
+// 1行に1社：[銘柄コード, 会社名, よみ（ひらがな。あいうえお順の並びに使う）, 業種]
+// 会社を足すときは、同じ形の行を1行足すだけです。
+const COMPANIES = [
+  ["1332", "ニッスイ", "にっすい", "水産・農林業"],
+  ["1605", "INPEX", "いんぺっくす", "鉱業"],
+  ["1801", "大成建設", "たいせいけんせつ", "建設業"],
+  ["1802", "大林組", "おおばやしぐみ", "建設業"],
+  ["1812", "鹿島建設", "かじまけんせつ", "建設業"],
+  ["1925", "大和ハウス工業", "だいわはうすこうぎょう", "建設業"],
+  ["1928", "積水ハウス", "せきすいはうす", "建設業"],
+  ["1808", "長谷工コーポレーション", "はせこうこーぽれーしょん", "建設業"],
+  ["2914", "日本たばこ産業", "にほんたばこさんぎょう", "食料品"],
+  ["2502", "アサヒグループホールディングス", "あさひぐるーぷほーるでぃんぐす", "食料品"],
+  ["2503", "キリンホールディングス", "きりんほーるでぃんぐす", "食料品"],
+  ["2802", "味の素", "あじのもと", "食料品"],
+  ["2897", "日清食品ホールディングス", "にっしんしょくひんほーるでぃんぐす", "食料品"],
+  ["3402", "東レ", "とうれ", "繊維製品"],
+  ["3401", "帝人", "ていじん", "繊維製品"],
+  ["3861", "王子ホールディングス", "おうじほーるでぃんぐす", "パルプ・紙"],
+  ["4063", "信越化学工業", "しんえつかがくこうぎょう", "化学"],
+  ["4188", "三菱ケミカルグループ", "みつびしけみかるぐるーぷ", "化学"],
+  ["4183", "三井化学", "みついかがく", "化学"],
+  ["4005", "住友化学", "すみともかがく", "化学"],
+  ["4452", "花王", "かおう", "化学"],
+  ["4911", "資生堂", "しせいどう", "化学"],
+  ["4502", "武田薬品工業", "たけだやくひんこうぎょう", "医薬品"],
+  ["4503", "アステラス製薬", "あすてらすせいやく", "医薬品"],
+  ["4568", "第一三共", "だいいちさんきょう", "医薬品"],
+  ["4523", "エーザイ", "えーざい", "医薬品"],
+  ["5020", "ENEOSホールディングス", "えねおすほーるでぃんぐす", "石油・石炭製品"],
+  ["5019", "出光興産", "いでみつこうさん", "石油・石炭製品"],
+  ["5108", "ブリヂストン", "ぶりぢすとん", "ゴム製品"],
+  ["5101", "横浜ゴム", "よこはまごむ", "ゴム製品"],
+  ["5201", "AGC", "えーじーしー", "ガラス・土石製品"],
+  ["5233", "太平洋セメント", "たいへいようせめんと", "ガラス・土石製品"],
+  ["5401", "日本製鉄", "にっぽんせいてつ", "鉄鋼"],
+  ["5411", "JFEホールディングス", "じぇいえふいーほーるでぃんぐす", "鉄鋼"],
+  ["5406", "神戸製鋼所", "こうべせいこうしょ", "鉄鋼"],
+  ["5713", "住友金属鉱山", "すみともきんぞくこうざん", "非鉄金属"],
+  ["5802", "住友電気工業", "すみともでんきこうぎょう", "非鉄金属"],
+  ["5938", "LIXIL", "りくしる", "金属製品"],
+  ["6301", "小松製作所", "こまつせいさくしょ", "機械"],
+  ["6326", "クボタ", "くぼた", "機械"],
+  ["6367", "ダイキン工業", "だいきんこうぎょう", "機械"],
+  ["6273", "SMC", "えすえむしー", "機械"],
+  ["7011", "三菱重工業", "みつびしじゅうこうぎょう", "機械"],
+  ["6758", "ソニーグループ", "そにーぐるーぷ", "電気機器"],
+  ["6501", "日立製作所", "ひたちせいさくしょ", "電気機器"],
+  ["6503", "三菱電機", "みつびしでんき", "電気機器"],
+  ["6752", "パナソニックホールディングス", "ぱなそにっくほーるでぃんぐす", "電気機器"],
+  ["6981", "村田製作所", "むらたせいさくしょ", "電気機器"],
+  ["6954", "ファナック", "ふぁなっく", "電気機器"],
+  ["7751", "キヤノン", "きやのん", "電気機器"],
+  ["6971", "京セラ", "きょうせら", "電気機器"],
+  ["6861", "キーエンス", "きーえんす", "電気機器"],
+  ["7203", "トヨタ自動車", "とよたじどうしゃ", "輸送用機器"],
+  ["7267", "本田技研工業", "ほんだぎけんこうぎょう", "輸送用機器"],
+  ["7201", "日産自動車", "にっさんじどうしゃ", "輸送用機器"],
+  ["7270", "SUBARU", "すばる", "輸送用機器"],
+  ["7261", "マツダ", "まつだ", "輸送用機器"],
+  ["7269", "スズキ", "すずき", "輸送用機器"],
+  ["6902", "デンソー", "でんそー", "輸送用機器"],
+  ["7741", "HOYA", "ほーや", "精密機器"],
+  ["4543", "テルモ", "てるも", "精密機器"],
+  ["7974", "任天堂", "にんてんどう", "その他製品"],
+  ["7951", "ヤマハ", "やまは", "その他製品"],
+  ["9501", "東京電力ホールディングス", "とうきょうでんりょくほーるでぃんぐす", "電気・ガス業"],
+  ["9502", "中部電力", "ちゅうぶでんりょく", "電気・ガス業"],
+  ["9503", "関西電力", "かんさいでんりょく", "電気・ガス業"],
+  ["9531", "東京瓦斯", "とうきょうがす", "電気・ガス業"],
+  ["9532", "大阪瓦斯", "おおさかがす", "電気・ガス業"],
+  ["9020", "東日本旅客鉄道", "ひがしにほんりょかくてつどう", "陸運業"],
+  ["9022", "東海旅客鉄道", "とうかいりょかくてつどう", "陸運業"],
+  ["9021", "西日本旅客鉄道", "にしにほんりょかくてつどう", "陸運業"],
+  ["9064", "ヤマトホールディングス", "やまとほーるでぃんぐす", "陸運業"],
+  ["9101", "日本郵船", "にっぽんゆうせん", "海運業"],
+  ["9104", "商船三井", "しょうせんみつい", "海運業"],
+  ["9107", "川崎汽船", "かわさききせん", "海運業"],
+  ["9201", "日本航空", "にほんこうくう", "空運業"],
+  ["9202", "ANAホールディングス", "えーえぬえーほーるでぃんぐす", "空運業"],
+  ["9432", "NTT", "えぬてぃーてぃー", "情報・通信業"],
+  ["9433", "KDDI", "けーでぃーでぃーあい", "情報・通信業"],
+  ["9434", "ソフトバンク", "そふとばんく", "情報・通信業"],
+  ["9984", "ソフトバンクグループ", "そふとばんくぐるーぷ", "情報・通信業"],
+  ["4689", "LINEヤフー", "らいんやふー", "情報・通信業"],
+  ["9719", "SCSK", "えすしーえすけー", "情報・通信業"],
+  ["8058", "三菱商事", "みつびししょうじ", "卸売業"],
+  ["8031", "三井物産", "みついぶっさん", "卸売業"],
+  ["8001", "伊藤忠商事", "いとうちゅうしょうじ", "卸売業"],
+  ["8053", "住友商事", "すみともしょうじ", "卸売業"],
+  ["8002", "丸紅", "まるべに", "卸売業"],
+  ["8015", "豊田通商", "とよたつうしょう", "卸売業"],
+  ["2768", "双日", "そうじつ", "卸売業"],
+  ["8005", "スクロール", "すくろーる", "小売業"],
+  ["3382", "セブン&アイ・ホールディングス", "せぶんあんどあいほーるでぃんぐす", "小売業"],
+  ["8267", "イオン", "いおん", "小売業"],
+  ["9983", "ファーストリテイリング", "ふぁーすとりていりんぐ", "小売業"],
+  ["8306", "三菱UFJフィナンシャル・グループ", "みつびしゆーえふじぇいふぃなんしゃるぐるーぷ", "銀行業"],
+  ["8316", "三井住友フィナンシャルグループ", "みついすみともふぃなんしゃるぐるーぷ", "銀行業"],
+  ["8411", "みずほフィナンシャルグループ", "みずほふぃなんしゃるぐるーぷ", "銀行業"],
+  ["8308", "りそなホールディングス", "りそなほーるでぃんぐす", "銀行業"],
+  ["7182", "ゆうちょ銀行", "ゆうちょぎんこう", "銀行業"],
+  ["8604", "野村ホールディングス", "のむらほーるでぃんぐす", "証券、商品先物取引業"],
+  ["8601", "大和証券グループ本社", "だいわしょうけんぐるーぷほんしゃ", "証券、商品先物取引業"],
+  ["8766", "東京海上ホールディングス", "とうきょうかいじょうほーるでぃんぐす", "保険業"],
+  ["8725", "MS&ADインシュアランスグループホールディングス", "えむえすあんどえーでぃーいんしゅあらんすぐるーぷほーるでぃんぐす", "保険業"],
+  ["8630", "SOMPOホールディングス", "そんぽほーるでぃんぐす", "保険業"],
+  ["7181", "かんぽ生命保険", "かんぽせいめいほけん", "保険業"],
+  ["8591", "オリックス", "おりっくす", "その他金融業"],
+  ["8593", "三菱HCキャピタル", "みつびしえいちしーきゃぴたる", "その他金融業"],
+  ["8566", "リコーリース", "りこーりーす", "その他金融業"],
+  ["8801", "三井不動産", "みついふどうさん", "不動産業"],
+  ["8802", "三菱地所", "みつびしじしょ", "不動産業"],
+  ["8830", "住友不動産", "すみともふどうさん", "不動産業"],
+  ["6178", "日本郵政", "にほんゆうせい", "サービス業"],
+  ["4661", "オリエンタルランド", "おりえんたるらんど", "サービス業"],
+  ["9735", "セコム", "せこむ", "サービス業"]
+];
+</script>
+<script>
+// どの画面でも使う小さな道具
+const $ = id => document.getElementById(id);
+
+// 文字をそのまま表示するために、HTMLの記号を置きかえる（外から来た文字は必ずこれを通す）
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// 「1,234円」「12.5%」「▲30」「赤字」などを数字に。読めないときは null
+const num = s => {
+  s = String(s ?? '').replace(/[,，円%％\s]/g,'').replace(/[－−▲△]/g,'-');
+  if (s === '' || s === '-' || /赤字|N\/?A/i.test(s)) return null;
+  const n = Number(s); return isFinite(n) ? n : null;
+};
+const fmt = (v,u) => v == null ? '—' : (Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('ja-JP') : String(+(+v).toFixed(2))) + u;
+const yen = n => Math.round(n).toLocaleString('ja-JP') + '円';
+const today = () => { const t = new Date(); return `${t.getFullYear()}-${t.getMonth()+1}-${t.getDate()}`; };
+const pDate = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s||''); return m ? new Date(+m[1], +m[2]-1, +m[3]) : null; };
+const validCode = c => /^[0-9A-Z]{4}$/.test(String(c||'').toUpperCase());
+const clone = o => JSON.parse(JSON.stringify(o));
+
+// 3月決算の会社で、いま発表ずみのはずの一番新しい決算期（6月以降は今年、それより前は去年）
+const latestFY = () => { const t = new Date(); return t.getMonth()+1 >= 6 ? t.getFullYear() : t.getFullYear()-1; };
+
+// Claudeの答えに入っている文字のリストや出典を、安全な形にそろえる
+const strList = (a,n=8) => (Array.isArray(a) ? a : []).filter(x => typeof x === 'string' && x.trim()).slice(0,n);
+const safeSources = (a,n=6) => (Array.isArray(a) ? a : [])
+  .filter(s => s && typeof s.url === 'string' && /^https:\/\//.test(s.url)).slice(0,n)
+  .map(s => ({url:s.url, title: typeof s.title === 'string' ? s.title.slice(0,80) : s.url}));
+const sourceList = (src, prefix='出典：') => src.length ? `<ul class="src">${src.map(x => `<li>${prefix}<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a></li>`).join('')}</ul>` : '';
+const bizList = (a,n=6) => (Array.isArray(a) ? a : []).slice(0,n)
+  .map(b => typeof b === 'string' ? esc(b) : `<b>${esc(b?.name||'')}</b>${b?.desc ? `：${esc(b.desc)}` : ''}`).filter(Boolean);
+const bgList = (a,n=8) => (Array.isArray(a) ? a : []).filter(b => b && typeof b === 'object').slice(0,n);
+
+// Claudeにウェブ検索で調べてもらう窓口（ページ上でだけ動く）
+const AI = {
+  sampler: null,
+  async init() {
+    const s = await window.claude?.use?.('sample');
+    if (!s) return false;
+    let lim = {}; try { lim = await s.limits(); } catch (e) {}
+    if (!lim.webSearch) return false;
+    this.sampler = s; return true;
+  },
+  get ready() { return !!this.sampler; },
+  ask(prompt, signal) { return this.sampler.json(prompt, {webSearch:true, signal}); },
+  // うまくいかなかったときに出す文
+  errText(e, fallback) {
+    if (e?.name === 'AbortError') return '中止しました。';
+    if (e?.code === 'rate_limited') return 'いまは調べられる回数の上限です。しばらくしてからもう一度押してください。';
+    if (e?.code === 'not_granted') return 'Claudeに調べてもらう機能が許可されていません。';
+    return fallback;
+  },
+};
+</script>
+<script>
+// Claudeに調べてもらうときの指示文。ここを直すと、調べ方や答えの書き方が変わります。
+// どれも「JSONだけで答えて」と書いておき、ページはその形を読み取って表示します（形を変えるときは読み取る側も直す）。
+const PROMPTS = {
+
+  // 「Claudeに調べてもらう」「最新データに更新」：8項目の数字（直近8期）
+  numbers: code => `日本の上場企業（証券コード ${code}）について、今日（${today()}）までに発表されている一番新しい本決算を最後に含めた直近8期分（通期）の次の8項目を、IR BANK（irbank.net）や会社の決算資料など信頼できる情報源で調べてください。
+項目: sales=売上高（百万円）, opm=営業利益率（%）, eps=1株当たり当期純利益（円）, ocf=営業キャッシュフロー（百万円）, dps=1株配当（円）, payout=配当性向（%）, equity=自己資本比率（%）, cash=現金及び現金同等物（百万円）。
+銀行など売上高がない会社は経常収益をsalesに入れてください。見つからない値や赤字で計算できない値はnullにしてください。数字を推測で作らないでください。
+JSONだけで答えてください: {"name":"会社名","years":[決算期の年(例 2026 は 2026年3月期) を古い順に8つ。最後は発表済みの一番新しい期],"data":{"sales":[8個],"opm":[...],"eps":[...],"ocf":[...],"dps":[...],"payout":[...],"equity":[...],"cash":[...]},"sources":[{"url":"https://...","title":"..."}]}`,
+
+  // 「会社の概要を調べる」：どんな会社か・背景
+  profile: (code, name) => `今日は${today()}です。日本の上場企業（証券コード ${code}${name ? `、${name}` : ''}）について、会社の公式サイト、IR資料、IR BANK、ニュースなど信頼できる情報源で調べ、中学生にもわかるやさしい日本語でまとめてください。推測で書かず、調べてわかった事実だけを書いてください。売買をすすめる言い方はしないでください。
+JSONだけで答えてください: {"name":"会社名","summary":"どんな会社か2〜3文","business":[{"name":"事業の名前","desc":"何をしているか（売上の割合がわかれば書く）"}],"features":["強みや特徴"],"dividendPolicy":"配当の方針（累進配当、配当性向の目標など。わからなければ空文字）","background":[{"criterion":"売上・営業利益率・EPS・営業CF・一株配当・配当性向・自己資本比率・現金等のうち、その会社に当てはまる項目","why":"なぜそうなっているかの背景"}],"recent":["最近の主な出来事"],"sources":[{"url":"https://...","title":"..."}]}`,
+
+  // 「おすすめを出す」：配当利回り3.5%以上から、基準に多く合う3〜5社
+  reco: () => `今日は${today()}です。東京証券取引所に上場している日本株から、配当利回り3.5％以上の会社を探し、次の8つの基準に多く合っている会社を3〜5社選んでください。
+基準: 売上が増えている／営業利益率10％以上／EPSが増えている／営業キャッシュフローが毎年黒字／一株配当が増えている／配当性向30〜50％／自己資本比率40％以上／現金等が長期的に増えている。
+IR BANK、株探、Yahoo!ファイナンス、会社の決算資料など信頼できる情報源で確かめ、数字を推測で作らないでください。株価と配当利回りは調べた日付もつけてください。売買をすすめる言い方はせず、「基準に合っている点」と「気になる点」を事実で書いてください。
+あわせて、それぞれの会社がどんな会社か（概要と主な事業）と、基準に合っている項目ごとに「なぜそうなっているのか」の背景（事業の仕組み、配当の方針、財務の考え方など）も、調べてわかった事実で、中学生にもわかるやさしい日本語で書いてください。
+JSONだけで答えてください: {"items":[{"code":"4けたのコード","name":"会社名","industry":"業種","price":株価(円・数値),"priceDate":"株価の日付","yield":配当利回り(%・数値),"summary":"どんな会社か2〜3文","business":[{"name":"事業の名前","desc":"何をしているか"}],"dividendPolicy":"配当の方針","good":["基準に合っている点",...],"background":[{"criterion":"合っている基準","why":"なぜそうなっているかの背景"}],"caution":["気になる点",...],"sources":[{"url":"https://...","title":"..."}]}]}`,
+
+  // 「わたしの配当」の「配当と確定月を調べる」
+  holding: code => `今日は${today()}です。日本の上場企業（証券コード ${code}）について、会社の発表、IR BANK、株探、Yahoo!ファイナンスなど信頼できる情報源で、次を調べてください。推測で作らないでください。
+JSONだけで答えてください: {"name":"会社名","dps":今期の1株あたり年間配当の予想（円・数値。予想がなければ前期の実績）,"dpsNote":"予想か実績か、どの期か","months":[権利確定月の数字。例 3月と9月なら [3,9]],"price":いまの株価（円・数値）,"priceDate":"株価の日付","sources":[{"url":"https://...","title":"..."}]}`,
+};
+</script>
+<script>
+// 「銘柄を分析」画面：8項目のグラフ・青赤の判定・数値の表・貼り付け・保存・Claudeでの数値集め
+//
+// S は、いま表示している銘柄のデータ。
+//   {code, name, years:[年...], data:{sales:[...], ...}, sources:[...], profile:{...},
+//    sample:お試しか, fromClaude:Claudeが集めたか, updated:調べた日}
+// store は「この銘柄を保存」で保存した銘柄（このブラウザの中だけ）。
+
+const blank = () => {
+  const y = latestFY() - 7;
+  return {code:'', name:'', years:Array.from({length:8}, (_,i) => y+i),
+          data:Object.fromEntries(ITEMS.map(it => [it.k, Array(8).fill(null)])), sources:[]};
+};
+let S = clone(SAMPLE);
+
+// 表や概要が「どの会社のものか」を S.owner に覚えておく（コード欄を打ちかえても混ざらないように）
+const claim = () => { if (validCode(S.code)) { S.owner = S.code; S.ownerName = S.name || ''; } };
+claim();
+// コード c が、表や概要の持ち主とちがう会社なら、空の表に切りかえる
+function leaveOtherCompany(c) {
+  if (!S.owner || S.owner === c) return;
+  const typed = (S.name || '') !== S.ownerName ? S.name : '';   // 打ちかえた会社名は残す
+  S = blank(); S.code = c; S.name = typed; claim(); all();
+}
+let store = {};
+try { store = JSON.parse(localStorage.getItem('kahaitou-stocks') || '{}') || {}; } catch (e) { store = {}; }
+const keepStore = () => { try { localStorage.setItem('kahaitou-stocks', JSON.stringify(store)); return true; } catch (e) { return false; } };
+const hasData = () => ITEMS.some(it => S.data[it.k].some(v => v != null));
+function say(t) { $('msg').textContent = t; }
+
+// ---- 判定：'g'=青 'r'=赤 'n'=灰色（判定の対象外） ''=値なし ----
+function judge(it, arr, i) {
+  const v = arr[i];
+  if (it.rule === 'payout') {
+    if (v == null) return (S.data.eps[i] != null && S.data.eps[i] < 0) ? 'r' : ''; // 赤字の年は赤
+    return v >= RULES.payoutMin && v <= RULES.payoutMax ? 'g' : 'r';
+  }
+  if (v == null) return '';
+  if (it.rule === 'opm')  return v >= RULES.opmGood ? 'g' : v < 0 ? 'r' : 'n';
+  if (it.rule === 'plus') return v >= 0 ? 'g' : 'r';
+  if (it.rule === 'eq')   return v >= RULES.equityGood ? 'g' : 'n';
+  const p = arr[i-1]; if (i === 0 || p == null) return 'n';   // 'up'：前年とくらべる
+  return v > p ? 'g' : v < p ? 'r' : 'n';
+}
+
+// ---- グラフ ----
+function drawCharts() {
+  if (!hasData()) {
+    $('charts').innerHTML = '<p class="empty">まだ数値がありません。「Claudeに調べてもらう」か、下の表に入力・貼り付けをしてください。</p>';
+    $('summary').innerHTML = ''; return;
+  }
+  let html = '', tot = 0, blue = 0, board = '';
+  for (const g of GROUPS) {
+    html += `<section class="grp"><h2>${g}</h2><div class="cards">`;
+    for (const it of ITEMS.filter(x => x.g === g)) {
+      const a = S.data[it.k], nums = a.filter(v => v != null);
+      const mx = Math.max(0, ...nums), mn = Math.min(0, ...nums), span = (mx - mn) || 1;
+      const pp = mx/span*100, np = -mn/span*100;   // 0の線より上と下の高さ
+      let cols = '', b = 0, c = 0, len = 1, dots = '';
+      a.forEach((v,i) => {
+        const j = judge(it, a, i); if (j) { c++; if (j === 'g') b++; }
+        dots += `<i class="${j}"></i>`;
+        const h = v == null ? 0 : Math.abs(v) / (v >= 0 ? (mx||1) : (-mn||1)) * 100;
+        const lab = v == null && it.rule === 'payout' && j === 'r' ? '赤字' : fmt(v, it.u);
+        len = Math.max(len, lab.length);
+        const bar = cls => `<i class="${cls}" style="height:${h}%"></i>`;
+        cols += `<div class="col" style="--p:${pp*1.3}px;--n:${np*1.3}px" title="${esc(S.years[i])}年 ${esc(lab)}">`
+             +  `<span class="v">${esc(lab)}</span>`
+             +  `<div class="pos">${v != null && v >= 0 ? bar(j||'n') : ''}</div>`
+             +  `<div class="neg">${v != null && v < 0 ? bar(j||'n') : ''}</div>`
+             +  `<span class="y">${esc(String(S.years[i]).slice(-2))}</span></div>`;
+      });
+      tot += c; blue += b;
+      const tag = c ? `<span class="tag ${b/c >= .6 ? 'g' : b/c < .4 ? 'r' : 'n'}">青 ${b}/${c}</span>` : '';
+      board += `<button type="button" data-go="${it.k}"><span>${it.t}</span><b>${c ? `青 ${b}/${c}` : '—'}</b><span class="dots" aria-hidden="true">${dots}</span></button>`;
+      html += `<div class="card" id="card-${it.k}"><h3>${it.t}${tag}</h3><p class="q">${it.d}　${it.q}</p><div class="chart" style="--len:${len}">${cols}</div></div>`;
+    }
+    html += '</div></section>';
+  }
+  $('charts').innerHTML = html;
+  $('summary').innerHTML = `<p class="score">8項目の通信簿　青 <b>${blue}</b> / ${tot} 年分</p><div class="board">${board}</div>`
+    + `<p class="note">四角は左から古い年の順です。青は基準に合う年、赤は合わない年、灰色は判定の対象外（前年と同じ、10％未満の黒字など）。項目を押すとグラフに移ります。</p>`;
+  fitLabels();
+}
+
+// 数字が横に入りきらないグラフは、数字をたて向きにする（省略しないで全部見せる）
+function fitLabels() {
+  for (const ch of $('charts').querySelectorAll('.chart')) {
+    ch.classList.remove('tall');
+    if ([...ch.querySelectorAll('.v')].some(v => v.scrollWidth > v.clientWidth)) ch.classList.add('tall');
+  }
+}
+// 画面の幅が変わったとき（スマホの向き、画面の切りかえ）にも合わせ直す
+let chartsW = 0;
+new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w !== chartsW) { chartsW = w; fitLabels(); } }).observe($('charts'));
+document.fonts?.ready.then(fitLabels);
+
+const smooth = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+$('summary').addEventListener('click', e => {
+  const k = e.target.closest('[data-go]')?.dataset.go;
+  if (k) $('card-' + k).scrollIntoView({behavior: smooth(), block:'center'});
+});
+
+// 結果の見出し：表に出ている数値の会社を表示する
+function drawTitle() {
+  const other = S.owner && S.owner !== S.code;
+  const name = other ? S.ownerName : S.name, code = other ? S.owner : S.code;
+  $('repTitle').innerHTML = esc(name || code || '会社を選んでください') + (name && code ? ` <small>${esc(code)}</small>` : '');
+}
+
+// ---- 数値の表 ----
+function drawTable() {
+  let h = '<thead><tr><th class="name">項目</th>' + S.years.map((y,i) => `<th><input id="y${i}" data-y="${i}" value="${esc(y)}" inputmode="numeric" aria-label="${i+1}列目の年"></th>`).join('') + '</tr></thead><tbody>';
+  for (const it of ITEMS) {
+    h += `<tr><th class="name">${it.t}</th>` + S.years.map((y,i) => `<td><input id="c-${it.k}-${i}" data-k="${it.k}" data-i="${i}" inputmode="decimal" value="${S.data[it.k][i] == null ? '' : esc(S.data[it.k][i])}" aria-label="${it.t} ${esc(y)}年"></td>`).join('') + '</tr>';
+  }
+  $('tbl').innerHTML = h + '</tbody>';
+}
+
+// ---- データが古いときの案内と、ボタンの名前 ----
+let lookupBusy = null;
+function drawFresh() {
+  const ys = S.years.map(Number).filter(n => isFinite(n) && n > 1900);
+  const last = ys.length ? Math.max(...ys) : 0, want = latestFY();
+  $('ask').textContent = lookupBusy ? '調べています…（中止）' : (hasData() && validCode(S.code) ? '最新データに更新' : 'Claudeに調べてもらう');
+  const box = $('fresh');
+  if (hasData() && last && last < want) {
+    box.hidden = false;
+    box.textContent = `表のいちばん新しい年は ${last} 年です。${want} 年の決算がもう出ているかもしれません。` +
+      ($('ask').hidden ? '表に「年を1つ足す」で列を足して入れてください。' : '「最新データに更新」を押すと、出ている決算までの直近8期に入れ替えます。');
+  } else box.hidden = true;
+}
+
+// ---- 上の欄（コード・会社名・リンク・出典・保存した銘柄） ----
+function drawTop() {
+  drawTitle();
+  $('code').value = S.code || ''; $('name').value = S.name || '';
+  const c = (S.code || '').toUpperCase();
+  $('links').innerHTML = validCode(c) ? `<a href="https://irbank.net/${c}" target="_blank" rel="noopener">IR BANKで見る</a><a href="https://finance.yahoo.co.jp/quote/${c}.T" target="_blank" rel="noopener">Yahoo!ファイナンスで見る</a>` : '';
+  $('src').innerHTML = safeSources(S.sources).map(s => `<li>出典：<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a></li>`).join('');
+  $('sampleNote').textContent = S.sample ? '最初はお試し用に、スクロール（8005）の2019〜2026年3月期の数値（IR BANKより、2026年12月に確認）を入れてあります。'
+    : S.fromClaude ? `この数値はClaudeがウェブ検索で集めたものです${S.updated ? `（${S.updated} に調べました）` : ''}。まちがいがあるかもしれないので、出典やIR BANKで必ず確かめてください。` : '';
+  drawFresh();
+  const ks = Object.keys(store);
+  $('savedWrap').hidden = !ks.length;
+  $('saved').innerHTML = ks.map(k => `<span><button data-open="${esc(k)}">${esc(k)} ${esc(store[k].name||'')}</button><button data-rm="${esc(k)}" aria-label="${esc(k)} の保存を消す">消す</button></span>`).join('');
+}
+
+// 全部かき直す
+const all = () => { drawTop(); drawProfile(); drawTable(); drawCharts(); snap(); };
+
+// 会社を開く（一覧・おすすめから）。保存してあればそれを、なければ空の表で
+function openCode(code, name) {
+  code = String(code).toUpperCase();
+  if (store[code]) { S = clone(store[code]); claim(); all(); say(`${code} ${S.name||''} の保存した数値を開きました。`); }
+  else {
+    S = blank(); S.code = code; S.name = name || ''; claim(); all();
+    say($('ask').hidden ? `${code} ${name||''} を選びました。下の表に数値を入れるか貼り付けてください。`
+                        : `${code} ${name||''} を選びました。「Claudeに調べてもらう」を押すと数値を集めます。`);
+  }
+  $('report').scrollIntoView({behavior: smooth(), block:'start'});
+}
+
+// ---- 入力のイベント ----
+const afterEdit = () => { if (!S.owner) claim(); S.sample = false; S.fromClaude = false; $('sampleNote').textContent = ''; drawCharts(); drawFresh(); snap(); };
+$('tbl').addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.y != null) S.years[+t.dataset.y] = t.value.trim();
+  else if (t.dataset.k) S.data[t.dataset.k][+t.dataset.i] = num(t.value);
+  afterEdit();
+});
+$('code').addEventListener('input', () => { S.code = $('code').value.trim().toUpperCase(); const n = $('name').value; drawTop(); $('name').value = n; snap(); });
+$('name').addEventListener('input', () => { S.name = $('name').value; drawTitle(); snap(); });
+$('addY').onclick = () => { const l = S.years[S.years.length-1]; S.years.push(isFinite(+l) ? +l+1 : ''); ITEMS.forEach(it => S.data[it.k].push(null)); drawTable(); afterEdit(); };
+$('delY').onclick = () => { if (S.years.length < 2) return; S.years.shift(); ITEMS.forEach(it => S.data[it.k].shift()); drawTable(); afterEdit(); };
+$('clear').onclick = () => { const c = S.code, n = S.name; S = blank(); S.code = c; S.name = n; all(); say('表を空にしました。'); };
+$('save').onclick = () => {
+  const c = (S.code || '').toUpperCase();
+  if (!validCode(c)) { say('保存するには、4けたの銘柄コードを入れてください。'); return; }
+  S.code = c; claim(); store[c] = clone(S); keepStore(); drawTop(); say(`${c} を保存しました（このブラウザの中だけに残ります）。`);
+};
+$('saved').addEventListener('click', e => {
+  const rm = e.target.closest('[data-rm]');
+  if (rm) {   // 「消す」は2回押しで消える
+    const c = rm.dataset.rm;
+    if (rm.dataset.sure !== '1') { rm.dataset.sure = '1'; rm.textContent = '本当に消す'; setTimeout(() => { if (rm.isConnected) { rm.dataset.sure = ''; rm.textContent = '消す'; } }, 4000); return; }
+    delete store[c]; keepStore(); drawTop(); say(`${c} の保存を消しました。表に出ている数値はそのままです。`);
+    return;
+  }
+  const k = e.target.closest('[data-open]')?.dataset.open;
+  if (k && store[k]) { S = clone(store[k]); claim(); all(); say(`${k} を開きました。`); }
+});
+
+// ---- 表計算ソフトからの貼り付け ----
+$('doPaste').onclick = () => {
+  const lines = $('paste').value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const split = l => l.includes('\t') ? l.split('\t') : /\s/.test(l) ? l.split(/\s+/) : l.split(',');
+  let years = null, rows = [];
+  for (const l of lines) {
+    const p = split(l).map(x => x.trim());
+    const label = num(p[0]) == null && !/^[-—]$/.test(p[0]) ? p.shift() : '';
+    const yrs = p.map(x => { const m = String(x).match(/(19|20)\d\d/); return m ? +m[0] : null; });
+    if (!years && p.length > 1 && yrs.every(v => v != null) && (!label || /年|期/.test(label))) { years = yrs; continue; }
+    rows.push({label, vals:p.map(num)});
+  }
+  if (!years || !rows.length) { say('年の行が見つかりませんでした。1行目に年を並べてください。'); return; }
+  const data = Object.fromEntries(ITEMS.map(it => [it.k, Array(years.length).fill(null)]));
+  const used = new Set(); let order = 0, hit = 0;
+  for (const r of rows) {
+    // 項目名があれば名前で、なければ ITEMS の順番で当てはめる
+    let it = r.label ? ITEMS.find(x => !used.has(x.k) && x.kw.some(w => r.label.includes(w))
+                         && !(x.k === 'dps' && r.label.includes('性向')) && !(x.k === 'sales' && r.label.includes('利益率'))) : null;
+    if (!it && !r.label) { while (order < ITEMS.length && used.has(ITEMS[order].k)) order++; it = ITEMS[order]; }
+    if (!it) continue;
+    used.add(it.k); hit++;
+    for (let i = 0; i < years.length; i++) data[it.k][i] = r.vals[i] ?? null;
+  }
+  if (!hit) { say('項目を読み取れませんでした。項目名を見直してください。'); return; }
+  leaveOtherCompany(S.code); claim();
+  S.years = years; S.data = data; S.sample = false; S.fromClaude = false; S.sources = []; all();
+  say(`${hit}項目、${years.length}年分を読み取りました。` + (hit < 8 ? '読み取れなかった項目は空欄です。' : ''));
+};
+
+// ---- 「Claudeに調べてもらう」「最新データに更新」 ----
+async function lookupNumbers() {
+  if (lookupBusy) { lookupBusy.abort(); return; }
+  const c = ($('code').value || '').trim().toUpperCase();
+  if (!validCode(c)) { say('4けたの銘柄コードを入れてください。'); return; }
+  lookupBusy = new AbortController(); drawFresh();
+  say('Claudeが決算データと会社の概要を探しています。1〜2分かかることがあります。');
+  S.code = c; leaveOtherCompany(c); claim();
+  if (!S.profile) getProfile();   // 概要もいっしょに調べる
+  try {
+    const r = await AI.ask(PROMPTS.numbers(c), lookupBusy.signal);
+    if (!r || !Array.isArray(r.years) || !r.data) throw {message:'形式'};
+    const n = r.years.length;
+    S = {code:c, profile: S.code === c ? S.profile : undefined,
+         name: typeof r.name === 'string' ? r.name.slice(0,40) : (S.name || ''),
+         years: r.years.map(y => { const m = String(y).match(/(19|20)\d\d/); return m ? +m[0] : ''; }),
+         data: Object.fromEntries(ITEMS.map(it => [it.k, Array.from({length:n}, (_,i) => { const v = r.data?.[it.k]?.[i]; return v == null ? null : num(v); })])),
+         sources: safeSources(r.sources), fromClaude:true, updated:today()};
+    claim(); all();
+    say(`${c} の数値を、いちばん新しい ${Math.max(...S.years.map(Number).filter(isFinite))} 年の期まで入れました。出典で数字を確かめてから使ってください。` + (store[c] ? '保存し直すときは「この銘柄を保存」を押してください。' : ''));
+  } catch (e) {
+    say(AI.errText(e, 'うまく調べられませんでした。表に入力するか、表計算ソフトから貼り付けてください。'));
+    if (e?.code === 'not_granted') $('ask').hidden = true;
+  } finally { lookupBusy = null; drawFresh(); }
+}
+$('ask').onclick = lookupNumbers;
+</script>
+<script>
+// 「会社の概要」：どんな会社か・主な事業・強み・配当の方針・基準に合っている背景・最近の出来事
+// S.profile に入れて、銘柄といっしょに保存されます。
+
+function drawProfile() {
+  const P = S.profile, box = $('prof');
+  const btn = label => AI.ready ? `<div class="row"><button type="button" id="profBtn">${label}</button></div><p class="msg" id="profMsg" role="status"></p>` : '';
+  if (!P) {
+    const can = AI.ready && validCode(S.code);
+    box.innerHTML = can ? `<h2>会社の概要</h2><p class="note">この会社がどんな事業をしているかを、Claudeがウェブで調べてまとめます。</p>${btn('会社の概要を調べる')}` : '';
+    box.hidden = !can; return;
+  }
+  box.hidden = false;
+  const list = (title, items) => items.length ? `<h3>${title}</h3><ul>${items.map(t => `<li>${t}</li>`).join('')}</ul>` : '';
+  box.innerHTML = `<h2>${esc(S.name || S.code)} の概要</h2>
+${P.summary ? `<p>${esc(P.summary)}</p>` : ''}
+${list('主な事業', bizList(P.business))}
+${list('強み・特徴', strList(P.features).map(esc))}
+${P.dividendPolicy ? `<h3>配当の方針</h3><p>${esc(P.dividendPolicy)}</p>` : ''}
+${list('基準に合っている背景', bgList(P.background).map(b => `<b>${esc(b.criterion||'')}</b>：${esc(b.why||'')}`))}
+${list('最近の主な出来事', strList(P.recent).map(esc))}
+${sourceList(safeSources(P.sources))}
+<p class="note">${esc(P.asOf || '')} 時点でClaudeがウェブで調べた内容です。出典で確かめてください。</p>
+${btn('概要を調べ直す')}`;
+}
+
+let profileBusy = null;
+async function getProfile() {
+  if (!AI.ready || profileBusy) return;
+  const c = S.code;
+  leaveOtherCompany(c);
+  const n = S.name || '';
+  profileBusy = new AbortController();
+  const msg = t => { if ($('profMsg')) $('profMsg').textContent = t; };
+  msg('Claudeが会社の概要を調べています。1〜2分かかることがあります。');
+  if ($('profBtn')) $('profBtn').disabled = true;
+  try {
+    const r = await AI.ask(PROMPTS.profile(c, n), profileBusy.signal);
+    if (!r || typeof r !== 'object') throw {message:'形式'};
+    if (S.code !== c) return;   // 調べている間に別の会社に変わった
+    S.profile = {summary: typeof r.summary === 'string' ? r.summary : '', business:r.business, features:r.features,
+                 dividendPolicy: typeof r.dividendPolicy === 'string' ? r.dividendPolicy : '',
+                 background:r.background, recent:r.recent, sources:r.sources, asOf:today()};
+    if (!S.name && typeof r.name === 'string') S.name = r.name.slice(0,40);
+    claim(); drawTop(); drawProfile(); snap();
+  } catch (e) {
+    msg(AI.errText(e, 'うまく調べられませんでした。もう一度押してください。'));
+    if ($('profBtn')) $('profBtn').disabled = false;
+  } finally { profileBusy = null; }
+}
+$('prof').addEventListener('click', e => { if (e.target.id === 'profBtn') getProfile(); });
+</script>
+<script>
+// 「会社を選ぶ」：あいうえお順・業種別・検索
+// 会社の一覧そのものは js/data/companies.js にあります。
+
+const KANA_ROWS = [['あ','あいうえおぁぃぅぇぉ'],['か','かきくけこ'],['さ','さしすせそ'],['た','たちつてと'],['な','なにぬねの'],
+                   ['は','はひふへほ'],['ま','まみむめも'],['や','やゆよゃゅょ'],['ら','らりるれろ'],['わ','わをん']];
+const noDakuten = c => c.normalize('NFD').replace(/[\u3099\u309a]/g,'').normalize('NFC');   // が→か など
+const rowOf = yomi => { const c = noDakuten(yomi[0] || ''); const r = KANA_ROWS.find(r => r[1].includes(c)); return r ? r[0] : '他'; };
+const toHira = s => s.replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));   // カタカナ→ひらがな
+const jaSort = new Intl.Collator('ja');
+
+const CO = COMPANIES.map(([code,name,yomi,ind]) => ({code, name, yomi, ind, row:rowOf(yomi)}))
+                    .sort((a,b) => jaSort.compare(a.yomi, b.yomi));
+let kanaSel = '';
+
+function drawList() {
+  const q = toHira($('q').value.trim().toLowerCase()), ind = $('ind').value;
+  const list = CO.filter(c => (!ind || c.ind === ind) && (!kanaSel || c.row === kanaSel) &&
+    (!q || c.yomi.includes(q) || c.name.toLowerCase().includes(q) || toHira(c.name).includes(q) || c.code.includes(q.toUpperCase())));
+  $('clist').innerHTML = list.length
+    ? list.map(c => `<button type="button" data-c="${esc(c.code)}">${esc(c.name)}<small>${esc(c.code)}・${esc(c.ind)}</small></button>`).join('')
+    : '<p class="note">当てはまる会社が一覧にありません。銘柄コード欄にコードを入れて調べることもできます。</p>';
+}
+
+// 業種の選択肢と、あいうえおのボタンを作る
+$('ind').insertAdjacentHTML('beforeend', [...new Set(CO.map(c => c.ind))].sort(jaSort.compare).map(i => `<option>${esc(i)}</option>`).join(''));
+$('kana').innerHTML = ['', ...KANA_ROWS.map(r => r[0])].map(k => `<button type="button" data-k="${k}" aria-pressed="${k === ''}">${k || 'すべて'}</button>`).join('');
+
+const wide = matchMedia('(min-width:1000px)');   // ラップトップは一覧を開いておく
+$('pickBox').open = wide.matches;
+wide.addEventListener('change', e => { $('pickBox').open = e.matches; });
+$('q').addEventListener('input', () => { $('pickBox').open = true; drawList(); });
+$('toReco').onclick = () => $('recoBox').scrollIntoView({behavior: smooth(), block:'start'});
+$('ind').addEventListener('change', drawList);
+$('kana').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  kanaSel = b.dataset.k; [...$('kana').children].forEach(x => x.setAttribute('aria-pressed', x === b)); drawList();
+});
+$('clist').addEventListener('click', e => {
+  const b = e.target.closest('[data-c]'); if (!b) return;
+  const c = CO.find(x => x.code === b.dataset.c); if (!wide.matches) $('pickBox').open = false;
+  openCode(c.code, c.name);
+});
+drawList();
+</script>
+<script>
+// 「おすすめを出す」：配当利回り3.5%以上から、8つの基準に多く合う3〜5社を、その時点のウェブ検索で出す
+// RECO には各社の概要を入れておき、「8項目のグラフで見る」で分析画面に引き継ぎます。
+
+let RECO = {}, recoBusy = null;
+
+function recoCard(x) {
+  const code = String(x.code).toUpperCase(), price = num(x.price), yl = num(x.yield);
+  const biz = bizList(x.business, 5), bg = bgList(x.background);
+  const ul = (title, items) => items.length ? `<p class="note">${title}</p><ul>${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
+  const more = (x.summary || biz.length || bg.length || x.dividendPolicy) ? `<details><summary>会社の概要と、基準に合っている背景</summary>`
+    + (x.summary ? `<p>${esc(x.summary)}</p>` : '')
+    + (biz.length ? `<p class="note">主な事業</p><ul>${biz.map(t => `<li>${t}</li>`).join('')}</ul>` : '')
+    + (x.dividendPolicy ? `<p class="note">配当の方針</p><p>${esc(x.dividendPolicy)}</p>` : '')
+    + (bg.length ? `<p class="note">基準に合っている背景</p><dl>${bg.map(b => `<dt>${esc(b.criterion||'')}</dt><dd>${esc(b.why||'')}</dd>`).join('')}</dl>` : '')
+    + `</details>` : '';
+  return `<div class="rc"><h3>${esc(x.name||'')} <small>${esc(code)}</small></h3><p class="note">${esc(x.industry||'')}</p>
+<div class="fig"><span>株価 <b>${price == null ? '—' : esc(price.toLocaleString('ja-JP'))}</b> 円${x.priceDate ? `（${esc(x.priceDate)}）` : ''}</span><span>100株の目安 <b>${price == null ? '—' : esc(Math.round(price*100).toLocaleString('ja-JP'))}</b> 円</span><span>配当利回り <b>${yl == null ? '—' : esc(yl)}</b>％</span></div>
+${ul('基準に合っている点', strList(x.good, 5))}
+${more}
+${ul('気になる点', strList(x.caution, 5))}
+${sourceList(safeSources(x.sources, 4), '')}
+<div class="row"><button type="button" data-rc="${esc(code)}" data-rn="${esc(x.name||'')}">8項目のグラフで見る</button></div></div>`;
+}
+
+async function getReco() {
+  const btn = $('recoBtn');
+  if (recoBusy) { recoBusy.abort(); return; }
+  recoBusy = new AbortController(); btn.textContent = '探しています…（中止）';
+  $('recoMsg').textContent = 'Claudeがウェブ検索で探しています。2〜3分かかることがあります。';
+  const d = today();
+  try {
+    const r = await AI.ask(PROMPTS.reco(), recoBusy.signal);
+    const items = (Array.isArray(r?.items) ? r.items : []).slice(0,5).filter(x => x && validCode(x.code));
+    if (!items.length) throw {message:'empty'};
+    RECO = {};
+    for (const x of items) {
+      RECO[String(x.code).toUpperCase()] = {summary: typeof x.summary === 'string' ? x.summary : '', business:x.business,
+        dividendPolicy: typeof x.dividendPolicy === 'string' ? x.dividendPolicy : '', background:x.background,
+        features:[], recent:[], sources:x.sources, asOf:d};
+    }
+    $('recoList').innerHTML = items.map(recoCard).join('');
+    $('recoMsg').textContent = `${d} 時点の検索結果です。数字は出典で確かめてから使ってください。`;
+  } catch (e) {
+    $('recoMsg').textContent = AI.errText(e, 'うまく探せませんでした。少し時間をおいて、もう一度押してください。');
+    if (e?.code === 'not_granted') btn.hidden = true;
+  } finally { recoBusy = null; btn.textContent = 'おすすめを出す'; }
+}
+$('recoBtn').onclick = getReco;
+$('recoList').addEventListener('click', e => {
+  const b = e.target.closest('[data-rc]'); if (!b) return;
+  openCode(b.dataset.rc, b.dataset.rn);
+  if (!S.profile && RECO[b.dataset.rc]) { S.profile = RECO[b.dataset.rc]; drawProfile(); snap(); }
+});
+</script>
+<script>
+// 「わたしの配当」画面：保有株の入力・保存と、配当のシミュレーション
+//
+// 保有株 1件の形：
+//   {id, code, name, shares:株数, cost:買った1株の値段, price:いまの株価, buyDate:'YYYY-MM-DD',
+//    dps:1株の年間配当, months:[権利確定月...], nisa:true/false, updated}
+// 保存先：アカウントの保存場所（data/users/<自分のid>/holdings/<id>、自分だけが読める）。
+//         使えないときは、このブラウザの中（localStorage）。
+
+let H = [];            // 保有株の一覧
+let HSRC = 'local';    // 'db'（アカウントに保存）か 'local'（このブラウザ）
+let HDB = null, HUID = null, editId = null, holdBusy = null;
+let holdReady = false;   // 保有株の読み込みが終わったか
+
+// ---- 計算 ----
+const net = h => h.nisa ? 1 : 1 - TAX;                         // 税引き後の割合
+const annual = h => (+h.dps || 0) * (+h.shares || 0);           // 1年間の配当（税引き前）
+const payMonth = m => (m + 2) % 12;                             // 受け取り月の目安：権利確定月の約3か月後（0=1月）
+function holdYears(h) { const b = pDate(h.buyDate); return b ? (new Date() - b) / (365.25*864e5) : null; }
+// これまでに受け取った配当の目安（いまの配当額で過去もさかのぼる概算）
+function pastPaid(h) {
+  const b = pDate(h.buyDate), ms = h.months || [];
+  if (!b || !ms.length) return null;
+  const now = new Date(); let n = 0;
+  for (let y = b.getFullYear(); y <= now.getFullYear(); y++) for (const m of ms) {
+    const record = new Date(y, m, 0);        // 権利確定月の月末
+    const pay = new Date(y, m + 2, 15);      // 受け取りの目安
+    if (record >= b && pay <= now) n++;
+  }
+  return n * annual(h) / ms.length * net(h);
+}
+
+// ---- 表示 ----
+function drawHold() {
+  const tot = H.reduce((a,h) => a + annual(h), 0), totN = H.reduce((a,h) => a + annual(h)*net(h), 0);
+  const priced = H.filter(h => +h.cost > 0);   // 利回りは、買った値段がある株だけで計算する
+  const cost = priced.reduce((a,h) => a + (+h.cost)*(+h.shares||0), 0);
+  const costDiv = priced.reduce((a,h) => a + annual(h), 0);
+  const past = H.reduce((a,h) => a + (pastPaid(h) || 0), 0);
+  $('kpi').innerHTML = `<div class="hl">1年間の配当（税引き後）<b>${yen(totN)}</b></div><div>1年間の配当（税引き前）<b>${yen(tot)}</b></div><div>1か月あたり（税引き後）<b>${yen(totN/12)}</b></div><div>買った金額に対する利回り<b>${cost ? (costDiv/cost*100).toFixed(2)+'％' : '—'}</b></div><div>これまでに受け取った目安<b>${yen(past)}</b></div>`;
+
+  // 受け取り月ごと・四半期ごと
+  const mon = Array(12).fill(0);
+  for (const h of H) { const ms = h.months || []; if (!ms.length) continue; const per = annual(h)*net(h)/ms.length; for (const m of ms) mon[payMonth(m)] += per; }
+  const mx = Math.max(1, ...mon);
+  $('mbar').innerHTML = mon.map((v,i) => `<div title="${i+1}月 ${yen(v)}"><span>${v ? Math.round(v/100)/10+'千' : ''}</span><i style="height:${v/mx*80}%"></i><span>${i+1}月</span></div>`).join('');
+  const q = [0,1,2,3].map(k => mon.slice(k*3, k*3+3).reduce((a,b) => a+b, 0));
+  $('qrow').innerHTML = ['1〜3月','4〜6月','7〜9月','10〜12月'].map((l,i) => `<div>${l}<b>${yen(q[i])}</b></div>`).join('');
+
+  // 銘柄ごとの表
+  const row = h => {
+    const y = holdYears(h), pp = pastPaid(h), c = (+h.cost||0)*(+h.shares||0);
+    return `<tr><td>${esc(h.name||'')} <small>${esc(h.code)}</small>${h.nisa ? ' <small>NISA</small>' : ''}</td><td data-label="株数">${esc((+h.shares).toLocaleString('ja-JP'))}</td><td data-label="買った金額">${c ? yen(c) : '—'}</td><td data-label="年間配当（税引き後）">${yen(annual(h)*net(h))}</td><td data-label="利回り">${h.cost ? ((+h.dps)/(+h.cost)*100).toFixed(2)+'％' : '—'}</td><td data-label="確定月">${(h.months||[]).length ? esc(h.months.map(m => m+'月').join('・')) : '未入力'}</td><td data-label="持っている年数">${y == null ? '—' : y < 1 ? Math.max(0, Math.round(y*12))+'か月' : y.toFixed(1)+'年'}</td><td data-label="受け取った目安">${pp == null ? '—' : yen(pp)}</td><td><button type="button" data-ed="${esc(h.id)}">直す</button> <button type="button" data-del="${esc(h.id)}">消す</button></td></tr>`;
+  };
+  $('htable').innerHTML = H.length
+    ? `<thead><tr><th>銘柄</th><th>株数</th><th>買った金額</th><th>年間配当（税引き後）</th><th>利回り</th><th>確定月</th><th>持っている年数</th><th>受け取った目安</th><th></th></tr></thead><tbody>${H.map(row).join('')}</tbody>`
+    : '<tbody><tr><td class="empty">まだ株が入っていません。下の「株を追加する」から入れてください。</td></tr></tbody>';
+  const noM = H.filter(h => !(h.months||[]).length).length;
+  $('hstore').textContent = (HSRC === 'db' ? '入れた株は、あなたのアカウントにだけ保存されます（ほかの人には見えません）。' : '入れた株は、このブラウザの中にだけ保存されます。')
+    + (noM ? `確定月が未入力の株が${noM}つあり、月ごとのグラフには入っていません。` : '')
+    + (priced.length < H.length ? `買った値段が未入力の株が${H.length - priced.length}つあり、利回りの計算には入っていません。` : '')
+    + '「受け取った目安」は、いまの配当額で過去もさかのぼった概算です。';
+  drawIndustry();
+  drawSim();
+}
+
+// 業種ごとの配当の割合（税引き後）。業種は会社一覧（companies.js）から調べる
+function drawIndustry() {
+  const sum = new Map();
+  for (const h of H) {
+    const ind = COMPANIES.find(x => x[0] === h.code)?.[3] || '一覧にない会社';
+    sum.set(ind, (sum.get(ind) || 0) + annual(h)*net(h));
+  }
+  const total = [...sum.values()].reduce((a,b) => a+b, 0);
+  const rows = [...sum].filter(([,v]) => v > 0).sort((a,b) => b[1] - a[1]);
+  $('indList').innerHTML = rows.length
+    ? rows.map(([name,v]) => { const p = v/total*100; return `<li><span>${esc(name)}</span><span><b>${p > 0 && p < 0.1 ? '0.1％未満' : p.toFixed(1)+'％'}</b>（${yen(v)}）</span><i style="width:${p}%"></i></li>`; }).join('')
+    : '<li class="empty">配当のある株を追加すると、ここに割合が出ます。</li>';
+}
+
+// これから先の見込み（増配率と株価は毎年同じと仮定）
+function drawSim() {
+  const Y = +$('sYears').value, g = +$('sGrow').value / 100, reinvest = $('sRe').checked;
+  $('sYearsV').textContent = Y; $('sGrowV').textContent = $('sGrow').value;
+  const st = H.map(h => ({sh:+h.shares||0, dps:+h.dps||0, px:+h.price || +h.cost || 0, n:net(h)}));
+  const rows = []; let cum = 0;
+  for (let y = 1; y <= Y; y++) {
+    let a = 0;
+    for (const x of st) {
+      const d = x.sh * x.dps * x.n; a += d;
+      if (reinvest && x.px > 0) x.sh += d / x.px;   // 税引き後の配当で同じ株を買い増す
+      x.dps *= 1 + g;
+    }
+    cum += a; rows.push(a);
+  }
+  const mx = Math.max(1, ...rows);
+  $('skpi').innerHTML = H.length ? `<div class="hl">${Y}年目の1年間の配当<b>${yen(rows[Y-1]||0)}</b></div><div>${Y}年間の合計<b>${yen(cum)}</b></div><div>${Y}年目の1か月あたり<b>${yen((rows[Y-1]||0)/12)}</b></div>` : '';
+  $('ybar').innerHTML = H.length ? rows.map((v,i) => `<i title="${i+1}年目 ${yen(v)}" style="height:${v/mx*100}%"></i>`).join('') : '';
+  $('yax').innerHTML = H.length ? `<span>1年目 ${yen(rows[0]||0)}</span><span>${Y}年目 ${yen(rows[Y-1]||0)}</span>` : '';
+  $('ybar').hidden = !H.length;
+}
+$('hGo').onclick = () => { $('hformBox').scrollIntoView({block:'start'}); $('hCode').focus({preventScroll:true}); };
+['sYears','sGrow','sRe'].forEach(i => $(i).addEventListener('input', drawSim));
+
+// ---- 保存 ----
+const keepLocalH = () => { try { localStorage.setItem('kahaitou-holdings', JSON.stringify(H)); return true; } catch (e) { return false; } };
+// アカウントに切りかえた後は、このブラウザの古い一覧を使わない（消した株が戻らないように）。控えは残します。
+function retireLocalH() {
+  try {
+    const old = localStorage.getItem('kahaitou-holdings');
+    if (old && old !== '[]') localStorage.setItem('kahaitou-holdings-backup', old);
+    localStorage.removeItem('kahaitou-holdings');
+  } catch (e) {}
+}
+const holdDoc = id => HDB.doc(`data/users/${HUID}/holdings/${id}`);
+async function saveHolding(h) {
+  if (HSRC === 'db' && HDB) { try { await holdDoc(h.id).set(h); } catch (e) { $('hMsg').textContent = '保存できませんでした。もう一度試してください。'; return false; } }
+  else return keepLocalH();
+  return true;
+}
+async function deleteHolding(id) {
+  if (HSRC === 'db' && HDB) { try { await holdDoc(id).delete(); } catch (e) { $('hMsg').textContent = '消せませんでした。もう一度試してください。'; } }
+  else keepLocalH();
+}
+// 読み込み：まずこのブラウザの分、アカウントの保存場所が使えればそちらに切りかえる
+try { H = JSON.parse(localStorage.getItem('kahaitou-holdings') || '[]') || []; } catch (e) { H = []; }
+async function loadHoldings() {
+  if (!window.claude?.use) { holdReady = true; return; }
+  const db = await window.claude?.use?.('db'), user = await window.claude?.use?.('user');
+  if (!db || !user) { holdReady = true; return; }
+  let id = null; try { id = await user.id(); } catch (e) {}
+  if (!id) { holdReady = true; return; }
+  HDB = db; HUID = id;
+  const timer = setTimeout(() => { $('hstore').textContent = '保存先から読み込めませんでした。少しして開き直してください。'; }, 10000);
+  let first = true;
+  db.collection(`data/users/${id}/holdings`).onSnapshot(snap => {
+    clearTimeout(timer);
+    if (snap.metadata?.fromCache && !snap.docs.length && first) return;   // まだ本当の中身が届いていない
+    const rows = snap.docs.map(d => d.data()).filter(x => x && x.id);
+    if (first) {
+      first = false; HSRC = 'db';
+      // アカウント側が空で、このブラウザに入れた株があれば、アカウントへ移す
+      const local = H.filter(h => !rows.some(r => r.id === h.id));
+      // 全部移せたときだけ古い一覧を片づける（失敗したら、次に開いたときにもう一度移す）
+      if (local.length && !rows.length) Promise.all(local.map(h => holdDoc(h.id).set(h))).then(retireLocalH).catch(() => {});
+      else retireLocalH();
+      H = rows.length ? rows : local;
+    } else H = rows;
+    H.sort((a,b) => String(a.updated||'').localeCompare(String(b.updated||'')));
+    holdReady = true; drawHold();
+  }, () => clearTimeout(timer));
+}
+
+// ---- 入力フォーム ----
+$('coList').innerHTML = COMPANIES.map(([c,n]) => `<option value="${esc(c)}">${esc(n)}</option>`).join('');
+$('coNames').innerHTML = COMPANIES.map(([c,n]) => `<option value="${esc(n)}"></option>`).join('');
+$('hMonths').innerHTML = Array.from({length:12}, (_,i) => `<label><input type="checkbox" id="m${i+1}" value="${i+1}">${i+1}月</label>`).join('');
+
+function formVals() {
+  return {code:$('hCode').value.trim().toUpperCase(), name:$('hName').value.trim().slice(0,40),
+          shares:num($('hShares').value), cost:num($('hCost').value), price:num($('hPrice').value),
+          buyDate:$('hDate').value || '', dps:num($('hDps').value), nisa:$('hNisa').checked,
+          months:Array.from({length:12}, (_,i) => i+1).filter(m => $('m'+m).checked)};
+}
+function fillForm(h) {
+  $('hCode').value = h.code || ''; $('hName').value = h.name || ''; $('hShares').value = h.shares ?? '';
+  $('hCost').value = h.cost ?? ''; $('hPrice').value = h.price ?? ''; $('hDate').value = h.buyDate || '';
+  $('hDps').value = h.dps ?? ''; $('hNisa').checked = !!h.nisa;
+  for (let m = 1; m <= 12; m++) $('m'+m).checked = (h.months || []).includes(m);
+}
+function resetForm() {
+  editId = null; $('hform').reset();
+  for (let m = 1; m <= 12; m++) $('m'+m).checked = false;
+  $('hSubmit').textContent = '追加する'; $('hformTitle').textContent = '株を追加する'; $('hCancel').hidden = true;
+}
+// コードを入れたら会社名を、会社名を入れたらコードを、一覧から補う
+$('hCode').addEventListener('change', () => { const co = COMPANIES.find(x => x[0] === $('hCode').value.trim().toUpperCase()); if (co && !$('hName').value) $('hName').value = co[1]; });
+$('hName').addEventListener('change', () => { const co = COMPANIES.find(x => x[1] === $('hName').value.trim()); if (co && !$('hCode').value) $('hCode').value = co[0]; });
+
+$('hform').addEventListener('submit', async e => {
+  e.preventDefault();
+  const v = formVals();
+  if (!validCode(v.code)) { $('hMsg').textContent = '4けたの銘柄コードを入れてください。'; return; }
+  if (!(v.shares > 0))    { $('hMsg').textContent = '株数を入れてください。'; return; }
+  if (v.dps == null)      { $('hMsg').textContent = '1株の年間配当を入れてください。わからないときは「配当と確定月を調べる」を押してください。'; return; }
+  const id = editId || ('h' + Date.now().toString(36) + Math.random().toString(36).slice(2,6));
+  const h = {id, ...v, updated:new Date().toISOString()};
+  const i = H.findIndex(x => x.id === id); if (i >= 0) H[i] = h; else H.push(h);
+  $('hMsg').textContent = editId ? `${v.name||v.code} を直しました。` : `${v.name||v.code} を追加しました。`;
+  resetForm(); drawHold(); await saveHolding(h);
+});
+$('hCancel').onclick = () => { resetForm(); $('hMsg').textContent = ''; };
+$('htable').addEventListener('click', async e => {
+  const ed = e.target.closest('[data-ed]'), dl = e.target.closest('[data-del]');
+  if (ed) {
+    const h = H.find(x => x.id === ed.dataset.ed); if (!h) return;
+    editId = h.id; fillForm(h);
+    $('hSubmit').textContent = '直した内容を保存'; $('hformTitle').textContent = `${h.name||h.code} を直す`; $('hCancel').hidden = false;
+    $('hformBox').scrollIntoView({block:'start'});
+  }
+  if (dl) {   // 「消す」は2回押しで消える
+    const id = dl.dataset.del, h = H.find(x => x.id === id);
+    if (dl.dataset.sure !== '1') { dl.dataset.sure = '1'; dl.textContent = '本当に消す'; setTimeout(() => { if (dl.isConnected) { dl.dataset.sure = ''; dl.textContent = '消す'; } }, 4000); return; }
+    H = H.filter(x => x.id !== id); drawHold(); $('hMsg').textContent = `${h?.name || h?.code || ''} を消しました。`; await deleteHolding(id);
+  }
+});
+
+// 分析画面の「保有株に加える」
+$('toHold').onclick = () => {
+  const c = (S.code || '').toUpperCase();
+  if (!validCode(c)) { say('先に銘柄コードを入れてください。'); return; }
+  resetForm();
+  const other = S.owner && S.owner !== c;   // 表が別の会社のままなら、配当は写さない
+  const d = other ? [] : S.data.dps.filter(v => v != null);
+  const name = other && S.name === S.ownerName ? '' : S.name;
+  fillForm({code:c, name, dps: d.length ? d[d.length-1] : ''});
+  location.hash = '#dividends';
+  $('hMsg').textContent = `${name||c} の情報を入れました。` + (d.length ? '年間配当は表のいちばん新しい年の値です。' : '年間配当は自分で入れてください。') + '株数などを入れて「追加する」を押してください。';
+  $('hformBox').scrollIntoView({block:'start'});
+};
+
+// 「配当と確定月を調べる」
+$('hLook').onclick = async () => {
+  if (!AI.ready || holdBusy) return;
+  const c = $('hCode').value.trim().toUpperCase();
+  if (!validCode(c)) { $('hMsg').textContent = '4けたの銘柄コードを入れてください。'; return; }
+  holdBusy = true; $('hLook').disabled = true;
+  $('hMsg').textContent = 'Claudeが配当の予想と権利確定月、いまの株価を調べています。1分ほどかかることがあります。';
+  try {
+    const r = await AI.ask(PROMPTS.holding(c));
+    if (!r || typeof r !== 'object') throw {};
+    if ($('hCode').value.trim().toUpperCase() !== c) return;   // 調べている間にコードが変わった
+    const dps = num(r.dps), pr = num(r.price);
+    if (dps != null) $('hDps').value = dps;
+    if (pr != null) $('hPrice').value = pr;
+    if (!$('hName').value && typeof r.name === 'string') $('hName').value = r.name.slice(0,40);
+    const ms = (Array.isArray(r.months) ? r.months : []).map(Number).filter(m => m >= 1 && m <= 12);
+    if (ms.length) for (let m = 1; m <= 12; m++) $('m'+m).checked = ms.includes(m);
+    const src = safeSources(r.sources, 1)[0];
+    $('hMsg').textContent = '入れました。' + (typeof r.dpsNote === 'string' ? r.dpsNote.slice(0,60) + '。' : '')
+      + (typeof r.priceDate === 'string' ? '株価は' + r.priceDate.slice(0,20) + '時点。' : '') + (src ? '出典：' + src.url : '') + ' 確かめてから「追加する」を押してください。';
+  } catch (e) {
+    $('hMsg').textContent = AI.errText(e, 'うまく調べられませんでした。会社のサイトなどで確かめて入れてください。');
+  } finally { holdBusy = null; $('hLook').disabled = false; }
+};
+</script>
+<script>
+// 「控え（バックアップ）」：保存した銘柄と保有株を、ファイルに書き出す・読み込む
+// 読み込みは「足すだけ」です。いま入っているものは上書きも削除もしません。
+
+const sayBk = t => { $('bkMsg').textContent = t; };
+const text = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+
+// ファイルの中身は、形をそろえてから使う（おかしなものは null）
+function cleanStock(x) {
+  if (!x || !Array.isArray(x.years) || !x.data) return null;
+  const code = String(x.code || '').toUpperCase();
+  if (!validCode(code)) return null;
+  const years = x.years.slice(0,60).map(y => typeof y === 'number' || typeof y === 'string' ? y : '');
+  return {code, name:text(x.name,40), years,
+          data:Object.fromEntries(ITEMS.map(it => [it.k, years.map((_,i) => num(x.data[it.k]?.[i]))])),
+          sources:safeSources(x.sources), profile: x.profile && typeof x.profile === 'object' ? x.profile : undefined,
+          sample:!!x.sample, fromClaude:!!x.fromClaude, updated:text(x.updated,20)};
+}
+function cleanHolding(x) {
+  if (!x || !/^[A-Za-z0-9_-]{1,40}$/.test(x.id)) return null;
+  const code = String(x.code || '').toUpperCase(), shares = num(x.shares), dps = num(x.dps);
+  if (!validCode(code) || !(shares > 0) || dps == null) return null;
+  return {id:String(x.id), code, name:text(x.name,40), shares, dps, cost:num(x.cost), price:num(x.price),
+          buyDate: pDate(x.buyDate) ? x.buyDate : '', nisa:!!x.nisa, updated:text(x.updated,30),
+          months:(Array.isArray(x.months) ? x.months : []).map(Number).filter(m => Number.isInteger(m) && m >= 1 && m <= 12)};
+}
+
+$('bkSave').onclick = async () => {
+  if (!holdReady) { sayBk('保有株を読み込んでいるところです。少し待ってから、もう一度押してください。'); return; }
+  const filename = `kahaitou-hikae-${today()}.json`;
+  const data = JSON.stringify({app:'kahaitou', version:1, stocks:store, holdings:H}, null, 1);
+  const what = `保存した銘柄${Object.keys(store).length}件と保有株${H.length}件`;
+  try {
+    if (window.claude) {   // claude.ai で開いているときは、専用の保存機能を使う
+      const d = await window.claude.use?.('downloads');
+      if (!d) { sayBk('この画面ではファイルを書き出せません。'); return; }
+      await d.save({filename, data});
+    } else {               // ふつうのブラウザ
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([data], {type:'application/json'}));
+      a.download = filename; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    }
+    sayBk(`${what}を、${filename} に書き出しました。`);
+  } catch (e) {
+    sayBk(e?.code === 'declined' ? '書き出しをやめました。' : '書き出せませんでした。もう一度試してください。');
+  }
+};
+
+$('bkLoad').onclick = () => $('bkFile').click();
+$('bkFile').addEventListener('change', async () => {
+  const file = $('bkFile').files[0]; $('bkFile').value = '';
+  if (!file) return;
+  if (!holdReady) { sayBk('保有株を読み込んでいるところです。少し待ってから、もう一度選んでください。'); return; }
+  let j = null; try { j = JSON.parse(await file.text()); } catch (e) {}
+  if (!j || j.app !== 'kahaitou') { sayBk('このアプリの控えファイルではないようです。'); return; }
+
+  let ns = 0, nh = 0, skip = 0, fail = 0;
+  for (const x of Object.values(j.stocks || {})) {
+    const s = cleanStock(x);
+    if (!s || store[s.code]) { skip++; continue; }
+    store[s.code] = s; ns++;
+  }
+  const kept = keepStore();
+  for (const x of Array.isArray(j.holdings) ? j.holdings : []) {
+    const h = cleanHolding(x);
+    if (!h || H.some(y => y.id === h.id)) { skip++; continue; }
+    H.push(h); nh++;
+    if (!await saveHolding(h)) fail++;
+  }
+  drawTop(); drawHold();
+  sayBk(`保存した銘柄${ns}件と保有株${nh}件を読み込みました。`
+    + (skip ? `すでにある、または読み取れない${skip}件はそのままにしました。` : '')
+    + (!kept || fail ? '一部は保存できなかったため、開き直すと消えることがあります。' : ''));
+});
+</script>
+<script>
+// アプリの起動：画面の切りかえ、Claudeの準備、前の状態の復元
+// （ファイルは index.html の下で、data → util → prompts → 各画面 → main の順に読み込みます）
+
+// 画面の切りかえ：#analyze（銘柄を分析） / #dividends（わたしの配当）
+function route() {
+  const div = location.hash === '#dividends';
+  $('viewA').hidden = div; $('viewB').hidden = !div;
+  $('tabA').setAttribute('aria-current', div ? 'false' : 'page');
+  $('tabB').setAttribute('aria-current', div ? 'page' : 'false');
+  if (div) drawHold();
+}
+addEventListener('hashchange', route);
+
+// Claudeに調べてもらう機能が使えるときだけ、ボタンを出す
+AI.init().then(ok => {
+  if (!ok) { $('recoMsg').textContent = 'この画面ではウェブ検索が使えないため、おすすめは出せません。'; return; }
+  $('ask').hidden = false; $('hLook').hidden = false; $('recoBtn').disabled = false;
+  drawProfile(); drawFresh();
+});
+
+loadHoldings();
+
+// ページが新しくなっても、見ていた銘柄をそのまま出す
+function snap() { window.claude?.hot?.snapshot?.(() => ({S})); }
+const start = d => { if (d && d.S && d.S.data) S = d.S; all(); route(); };
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+</script>
 </body>
 </html>
